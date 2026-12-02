@@ -10,7 +10,21 @@ const ext = join(here, "..", "extension");
 const ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), "wp-")), {
   channel: "chromium", headless: true, args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`], viewport: { width: 1000, height: 1100 },
 });
-await ctx.route("https://www.youtube.com/**", (r) => r.fulfill({ contentType: "text/html", body: readFileSync(join(here, "fake-youtube.html"), "utf8") }));
+// The fake transcript YouTube would send for the quiet request.
+const LINES = [[40, "Tom closed an AI client within 2 months of working with me for $9,000"], [660, "using Claude and Higgsfield, they're actually a partner for this video. And"],
+  [664, "depending on when you watch this, you can actually use the link in the description"], [3236, "I want to invite you to a free three-day live training"],
+  [3256, "check the link in the description and secure your spot before we run out"], [3300, "i was making over $100,000 per month"]];
+let quietCalls = 0;
+await ctx.route("https://www.youtube.com/**", (r) => {
+  if (r.request().url().includes("/youtubei/v1/get_transcript")) {
+    quietCalls++;
+    const body = JSON.parse(r.request().postData() || "{}");
+    if (body.params !== "abc123" || !body.context?.client?.clientVersion) return r.fulfill({ status: 400, body: "{}" });
+    return r.fulfill({ contentType: "application/json", body: JSON.stringify({ actions: [{ updateEngagementPanelAction: { content: { transcriptRenderer: { content: { transcriptSearchPanelRenderer: { body: { transcriptSegmentListRenderer: {
+      initialSegments: LINES.map(([t, text]) => ({ transcriptSegmentRenderer: { startMs: String(t * 1000), snippet: { runs: [{ text }] } } })) } } } } } } } }] }) });
+  }
+  return r.fulfill({ contentType: "text/html", body: readFileSync(join(here, "fake-youtube.html"), "utf8") });
+});
 const page = await ctx.newPage();
 await page.goto("https://www.youtube.com/watch?v=EA0_aI1CkWI");
 const panel = page.locator("#who-pays-panel");
@@ -19,6 +33,8 @@ await panel.waitFor({ timeout: 8000 });
 await page.locator("#who-pays-panel", { hasText: "Worth your time?" }).waitFor({ timeout: 15000 });
 await page.locator("#who-pays-panel", { hasText: "Comments (" }).waitFor({ timeout: 8000 });
 const text = await panel.innerText();
+if (!quietCalls) throw new Error("quiet transcript request not made");
+if (await page.locator("ytd-transcript-segment-renderer").count()) throw new Error("the transcript panel was opened on screen");
 for (const s of ["Worth your time?", "Red flags", "Urgency", "Sponsor read", "11:00", "Sales funnel", "higgsfield", "hidden destination", "Chapters", "Higgsfield ads", "mostly selling", "Comments (5 loaded)", "Scam replies", "calling it an ad", "Pinned comment is a pitch", "Summarize without the pitches", "Nothing leaves your browser"]) if (!text.includes(s)) throw new Error("missing: " + s + "\n" + text);
 await page.locator("#who-pays-panel .wp-time", { hasText: "11:00" }).click();
 const t = await page.evaluate(() => document.querySelector("video").currentTime);

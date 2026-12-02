@@ -10,7 +10,7 @@ A small browser extension for YouTube. When you open a video it tells you, in pl
 - **red flags** with why they matter: income claims (the boldest one quoted), urgency tricks, easy-money promises, hand-picked success stories, sales funnels;
 - short **advice** on how much to trust what you're watching.
 
-The transcript is read by itself a few seconds after the video opens.
+The transcript is read quietly in the background a few seconds after the video opens (nothing opens on screen). If that fails, press **Check what's said**: YouTube's transcript panel opens for a moment and closes again.
 
 **Also checked (0.3):**
 - **Comments** (the ones YouTube has loaded): scam replies (look-alike letters, Telegram/WhatsApp, "search her name", one "advisor" praised by several accounts, accounts copying the creator's name), viewers calling it an ad or clickbait, copy-paste praise, a pinned comment that is another pitch, comments switched off.

@@ -99,24 +99,70 @@
       text: ($(".segment-text", el)?.textContent || "").replace(/\s+/g, " ").trim(),
     })).filter((s) => s.text);
   }
-  async function openTranscript() {
+  // Quiet route: ask YouTube for the transcript the same way its own "Show transcript" button does, from this tab,
+  // without opening anything on screen. Needs the video's transcript key, which is in the watch page.
+  async function quietTranscript(id) {
+    try {
+      const html = await (await fetch(`/watch?v=${encodeURIComponent(id)}`, { credentials: "same-origin" })).text();
+      const params = (html.match(/"getTranscriptEndpoint":\{"params":"([^"]+)"/) || [])[1];
+      const version = (html.match(/"INNERTUBE_CLIENT_VERSION":"([^"]+)"/) || [])[1];
+      const key = (html.match(/"INNERTUBE_API_KEY":"([^"]+)"/) || [])[1];
+      const hl = (html.match(/"HL":"([^"]+)"/) || [])[1] || "en";
+      if (!params || !version) return [];
+      const r = await fetch(`/youtubei/v1/get_transcript?prettyPrint=false${key ? "&key=" + key : ""}`, {
+        method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ context: { client: { clientName: "WEB", clientVersion: version, hl } }, params: decodeURIComponent(params.replace(/\\u0026/g, "&")) }),
+      });
+      if (!r.ok) return [];
+      const data = await r.json();
+      const out = [];
+      (function walk(o) {
+        if (!o || typeof o !== "object") return;
+        const s = o.transcriptSegmentRenderer;
+        if (s) {
+          const text = (s.snippet?.runs || []).map((x) => x.text).join("").replace(/\s+/g, " ").trim();
+          if (text) out.push({ t: Math.floor(Number(s.startMs || 0) / 1000), text });
+          return;
+        }
+        for (const v of Array.isArray(o) ? o : Object.values(o)) walk(v);
+      })(data);
+      return out;
+    } catch { return []; }
+  }
+
+  // Fallback: YouTube's own panel. Opened only for a moment, then closed again with the description folded back.
+  async function panelTranscript() {
     let segs = readTranscriptSegments();
     if (segs.length) return segs;
+    const expander = $("ytd-watch-metadata ytd-text-inline-expander, #description-inline-expander");
+    const wasOpen = expander?.hasAttribute("is-expanded");
     $("tp-yt-paper-button#expand, #description-inline-expander #expand")?.click();
     await sleep(300);
     const btn = $("ytd-video-description-transcript-section-renderer button") ||
       $$("button, ytd-button-renderer, yt-button-shape button").find((b) => /show transcript|покажи транскрипция|транскрипция/i.test(b.textContent || b.getAttribute("aria-label") || ""));
-    if (!btn) return [];
-    btn.click();
-    for (let i = 0; i < 30; i++) { await sleep(250); segs = readTranscriptSegments(); if (segs.length) break; }
+    if (btn) {
+      btn.click();
+      for (let i = 0; i < 30; i++) { await sleep(250); segs = readTranscriptSegments(); if (segs.length) break; }
+      const panel = $("ytd-engagement-panel-section-list-renderer[target-id*='transcript']");
+      ($("#visibility-button button, #visibility-button", panel || document) || null)?.click();
+      if (panel) panel.setAttribute("visibility", "ENGAGEMENT_PANEL_VISIBILITY_HIDDEN");
+    }
+    if (!wasOpen) $("tp-yt-paper-button#collapse, #description-inline-expander #collapse")?.click();
     return segs;
   }
-  async function checkTranscript() {
+
+  async function openTranscript(manual) {
+    const segs = await quietTranscript(state.videoId);
+    if (segs.length) return segs;
+    // Only open YouTube's panel when the person pressed the button themselves.
+    return manual ? panelTranscript() : [];
+  }
+  async function checkTranscript(manual = false) {
     if (state.busy) return;
     state.busy = true; run();
     try {
-      state.transcript = await openTranscript();
-      if (!state.transcript.length) state.noTranscript = true;
+      state.transcript = await openTranscript(manual === true);
+      if (!state.transcript.length && manual === true) state.noTranscript = true;
     } finally { state.busy = false; run(); }
   }
 
@@ -297,7 +343,7 @@
         result.codes.length ? el("p", { class: "wp-fact" }, "Promo codes: ", result.codes.join(", "), " (a code usually means the creator gets a cut).") : null,
 
         el("div", { class: "wp-actions" },
-          result.transcriptRead ? null : el("button", { class: "wp-btn", disabled: state.busy ? "" : null, onclick: checkTranscript }, state.busy ? "Reading the transcript…" : "Check what's said"),
+          result.transcriptRead ? null : el("button", { class: "wp-btn", disabled: state.busy ? "" : null, onclick: () => checkTranscript(true) }, state.busy ? "Reading the transcript…" : "Check what's said"),
           ext?.runtime?.sendMessage ? el("button", { class: "wp-link", onclick: () => ext.runtime.sendMessage({ type: "options" }).catch(() => {}) }, "Options") : null,
           el("small", {}, lookupsOn.length ? `Lookups on: ${lookupsOn.join(", ")}. Everything else stays in your browser.` : "Reads only this page. Nothing leaves your browser.")))
     );
@@ -333,7 +379,7 @@
     if (!id || id !== state.videoId) return;
     if (settings.autoTranscript && !state.busy && !state.transcript.length && !state.noTranscript && !state.autoTried && document.getElementById(PANEL_ID)) {
       state.autoTried = true;
-      checkTranscript();
+      checkTranscript(false);
     }
     lookups();
     if (settings.comments) {
