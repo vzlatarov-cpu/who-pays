@@ -1,8 +1,12 @@
 {
   "manifest_version": 3,
   "name": "Who Pays",
-  "version": "0.2.0",
-  "description": "Shows if a YouTube video is sponsored or earns from its links, where the pitches are said, and plain advice. Nothing leaves your browser.",
+  "version": "0.3.0",
+  "description": "Is this YouTube video an ad? Sponsors, money links, red flags, scam comments and where it's said. Private by default.",
+  "permissions": ["storage"],
+  "optional_host_permissions": ["https://sponsor.ajay.app/*", "https://returnyoutubedislikeapi.com/*"],
+  "background": { "service_worker": "background.js", "scripts": ["background.js"] },
+  "options_ui": { "page": "options.html", "open_in_tab": true },
   "content_scripts": [
     {
       "matches": ["https://www.youtube.com/*", "https://m.youtube.com/*"],

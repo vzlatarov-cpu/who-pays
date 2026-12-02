@@ -12,7 +12,20 @@ A small browser extension for YouTube. When you open a video it tells you, in pl
 
 The transcript is read by itself a few seconds after the video opens.
 
-It reads only what the YouTube page already shows you (the description, its links, the paid-promotion label and, when you press **Check what's said**, YouTube's own transcript panel). It makes no network requests and sends nothing anywhere. No account, no tracking.
+**Also checked (0.3):**
+- **Comments** (the ones YouTube has loaded): scam replies (look-alike letters, Telegram/WhatsApp, "search her name", one "advisor" praised by several accounts, accounts copying the creator's name), viewers calling it an ad or clickbait, copy-paste praise, a pinned comment that is another pitch, comments switched off.
+- **Chapters:** which ones are mostly selling.
+- **The start:** how long the pitch runs before the content begins.
+- **The title's promise:** "9 side hustles", but how many are covered?
+- **Income claims without the typical result**, with what US rules for business opportunities require.
+- **Channel memory:** "This channel: 7 of 9 videos you checked were mostly sales" (kept in your browser only).
+- **On-device AI summary** (Chrome's built-in Gemini Nano): what you actually learn, with the pitches cut out. Runs on your computer; needs Chrome 138+ and a strong PC.
+- **Auto-skip** of sponsor reads, with an Undo button (off by default).
+
+**Optional lookups, off until you switch them on in Options:**
+- **SponsorBlock:** ad parts and "whole video is an ad" labels marked by viewers. Asked with a 4-letter hash code shared by ~100 videos, so the service can't tell which one you watch.
+- **DeArrow:** the viewers' honest title in place of clickbait (same privacy).
+- **Return YouTube Dislike:** an estimate of dislikes (sends the video ID).
 
 ## What it cannot do
 - Prove a creator is *not* paid. Deals paid outside YouTube leave no trace.

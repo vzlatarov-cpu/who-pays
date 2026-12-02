@@ -242,16 +242,65 @@
     const duration = segments.length ? Math.max(segments[segments.length - 1].t + 5, input.duration || 0) : input.duration || 0;
     const WINDOW = { "Sponsor read": [20, 75], "Sales funnel": [10, 30], "Own product": [10, 25], "Link pitch": [10, 20], "Promo code": [10, 20],
       "Special offer": [10, 20], "Brand push": [10, 30], "Urgency": [5, 15], "Income claim": [5, 15], "Easy-money promise": [5, 10], "Success story": [5, 20] };
-    const spans = merge(moments.map((m) => { const [a, b] = WINDOW[m.label] || [5, 15]; return [Math.max(0, m.t - a), Math.min(duration || Infinity, m.end + b)]; }));
+    // Crowd data (SponsorBlock, only when switched on): exact sponsor and self-promotion times marked by viewers.
+    const crowd = input.crowd || {};
+    const crowdSegs = (crowd.segments || []).filter((s) => ["sponsor", "selfpromo", "exclusive_access"].includes(s.category) && s.end > s.start);
+    const spans = merge([
+      ...moments.map((m) => { const [a, b] = WINDOW[m.label] || [5, 15]; return [Math.max(0, m.t - a), Math.min(duration || Infinity, m.end + b)]; }),
+      ...crowdSegs.map((s) => [s.start, s.end]),
+    ]);
     const sellingSeconds = spans.reduce((s, [a, b]) => s + (b - a), 0);
     const sellingShare = duration ? Math.min(1, sellingSeconds / duration) : 0;
+    // Skippable = parts that are certainly an ad: viewer-marked segments and the creator's own sponsor read.
+    const skippable = merge([
+      ...crowdSegs.filter((s) => s.category !== "exclusive_access").map((s) => [s.start, s.end]),
+      ...moments.filter((m) => m.label === "Sponsor read").map((m) => [Math.max(0, m.t - 5), m.end + 60]),
+    ]).map(([a, b]) => ({ start: a, end: b, sure: crowdSegs.some((s) => s.start <= a + 1 && s.end >= b - 1) }));
+    if (crowd.fullVideo) advice.unshift(crowd.fullVideo === "exclusive_access"
+      ? "Viewers marked this whole video as made with special access from a brand (free product or trip). Expect a friendly view."
+      : "Viewers marked this WHOLE video as an ad for something.");
+    if (crowdSegs.length) advice.push(`Viewers (SponsorBlock) marked ${crowdSegs.length} ad part${crowdSegs.length > 1 ? "s" : ""} in this video. They are in the bar above.`);
+
+    // ---- chapters, the start of the video, the title's promise ----
+    const chapters = parseChapters(description, duration).map((c) => {
+      const len = c.end - c.start;
+      const sold = spans.reduce((s, [a, b]) => s + Math.max(0, Math.min(b, c.end) - Math.max(a, c.start)), 0);
+      return { ...c, time: fmtTime(c.start), selling: len > 0 ? Math.min(1, sold / len) : 0 };
+    });
+    const firstContent = segments.length ? contentStart(spans, segments) : 0;
+    if (firstContent >= 90) advice.push(`The first ${fmtTime(firstContent)} is mostly pitch (claims, stories, offers). The content starts around ${fmtTime(firstContent)}.`);
+    const promise = titlePromise(input.title || "");
+    let delivered = null;
+    if (promise && segments.length) {
+      const counted = Math.max(countListItems(transcriptText), chapters.filter((c) => !/intro|outro|conclusion|final|bonus|sponsor/i.test(c.title)).length);
+      delivered = { promised: promise, found: counted };
+      if (counted && counted < promise * 0.6) advice.push(`The title promises ${promise}, but only about ${counted} are clearly covered.`);
+    }
+
+    // ---- income claims without the typical result ----
+    const typical = /\b(typical|average|most (people|students|clients|of them) (don'?t|do not|make|earn)|results (may )?vary|(\d+|few) (percent|%) of (my )?(students|clients|members|people))\b/i.test(transcriptText + " " + description);
+    if (amounts.length || n0(flags, "Income claim")) {
+      if (!typical) advice.push("None of the income claims says what a typical person earns. US rules for selling business opportunities require earnings claims to say when they were made and how many buyers got that result. 'Results not typical' does not fix that.");
+    }
+
+    // ---- comments (only what YouTube has loaded on the page) ----
+    const comments = input.comments ? analyzeComments(input.comments, input.channel || "") : null;
+    if (comments) {
+      if (comments.off) advice.push("Comments are turned off. On a video that sells something, that hides what buyers say.");
+      if (comments.scam.length) advice.push(`Scam replies found (${comments.scam.length}): never contact anyone from the comments about money, trading or 'mentors'.`);
+      if (comments.pinnedPitch) advice.push("The creator's pinned comment is another pitch or link.");
+      if (comments.callouts.length >= 2) advice.push(`${comments.callouts.length} of ${comments.total} loaded comments call it an ad, clickbait or a waste of time.`);
+      if (comments.bots >= 3) advice.push(`${comments.bots} comments look like copy-paste praise (same short text from different accounts).`);
+    }
 
     // ---- worth your time? ----
     const n = (l) => flags.find((f) => f.label === l)?.count || 0;
     let score = 0;
     if (segments.length) {
       score = Math.round(sellingShare * 100) + 6 * Math.min(n("Income claim"), 6) + 6 * Math.min(n("Easy-money promise"), 4) + 5 * Math.min(n("Urgency"), 4)
-        + 4 * Math.min(n("Success story"), 4) + (funnel ? 12 : 0) + (level === "undisclosed" ? 15 : 0) + (pushed.length ? 8 : 0);
+        + 4 * Math.min(n("Success story"), 4) + (funnel ? 12 : 0) + (level === "undisclosed" ? 15 : 0) + (pushed.length ? 8 : 0)
+        + (crowd.fullVideo === "sponsor" || crowd.fullVideo === "selfpromo" ? 30 : 0) + (firstContent >= 90 ? 8 : 0)
+        + (comments ? Math.min(15, 3 * comments.callouts.length) + (comments.off && (money.length || funnel) ? 8 : 0) : 0);
     }
     let worth = null;
     if (segments.length) {
@@ -266,7 +315,104 @@
       level, headline, advice, paidFlag, disclosedInDescription, disclosedInVideo,
       links: money, codes, brands, moments, transcriptRead: segments.length > 0,
       flags, amounts, spans, duration, sellingSeconds, sellingShare, score, worth,
+      skippable, chapters, firstContent, delivered, comments, crowd,
     };
+  }
+
+  function n0(flags, label) { return flags.find((f) => f.label === label)?.count || 0; }
+
+  // Chapters from description lines like "0:00 Intro", "12:45 Side hustle #3". Needs 3+ lines starting at 0:00.
+  function parseChapters(description, duration) {
+    const rows = [];
+    for (const line of description.split(/\n/)) {
+      const m = line.trim().match(/^[(\[]?((?:\d{1,2}:)?\d{1,2}:\d{2})[)\]]?\s*[-–—:|]?\s*(.{2,80})$/);
+      if (!m) continue;
+      const t = m[1].split(":").map(Number).reduce((a, x) => a * 60 + x, 0);
+      rows.push({ start: t, title: m[2].trim() });
+    }
+    if (rows.length < 3 || rows[0].start !== 0) return [];
+    rows.sort((a, b) => a.start - b.start);
+    return rows.map((r, i) => ({ ...r, end: i + 1 < rows.length ? rows[i + 1].start : Math.max(duration || 0, r.start + 60) }));
+  }
+
+  // Where the content starts: the first moment followed by 45+ seconds of transcript without any pitch.
+  function contentStart(spans, segments) {
+    const end = segments[segments.length - 1].t;
+    let t = 0;
+    for (const [a, b] of spans) {
+      if (a - t >= 45) return t;
+      if (b > t) t = b;
+      if (t > end) break;
+    }
+    return end - t >= 45 ? t : 0;
+  }
+
+  const NUMBER_WORDS = { three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20 };
+  // "9 Fastest Side Hustles", "Top 7 tools", "Five ways…" → 9, 7, 5.
+  function titlePromise(title) {
+    const m = title.match(/(?:^|top\s+|\b)(\d{1,2}|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty)\s+(?:\w+\s+){0,4}?(ways|tips|tools|ideas|side hustles|hustles|businesses|apps|steps|things|mistakes|secrets|strategies|habits|lessons|methods|jobs|skills|websites|sites|books|reasons)\b/i);
+    if (!m) return 0;
+    const n = /\d/.test(m[1]) ? parseInt(m[1], 10) : NUMBER_WORDS[m[1].toLowerCase()];
+    return n >= 3 && n <= 30 ? n : 0;
+  }
+  // The highest "number N" / "#N" / "Nth" mentioned, as a rough count of list items covered.
+  function countListItems(text) {
+    let max = 0;
+    const ords = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10 };
+    for (const m of text.matchAll(/\b(?:number|no\.|#)\s?(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)\b/gi)) {
+      const v = /\d/.test(m[1]) ? parseInt(m[1], 10) : ({ one: 1, two: 2, ...NUMBER_WORDS })[m[1].toLowerCase()] || 0;
+      if (v <= 30) max = Math.max(max, v);
+    }
+    for (const m of text.matchAll(/\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth) (side hustle|hustle|tool|tip|way|idea|business|step|one)\b/gi)) max = Math.max(max, ords[m[1].toLowerCase()]);
+    // "the first side hustle … the next side hustle … the last one": count the hand-overs between items.
+    let moves = 0, lastAt = -1000;
+    for (const m of text.matchAll(/\b(first|next|last|final|another)\s+(ai\s+|big\s+|easy\s+)?(side hustles?|hustles?|tools?|tips?|ways?|ideas?|business(es)?|apps?|steps?|mistakes?|strateg(y|ies)|methods?|jobs?|skills?|websites?|books?|opportunit(y|ies))\b/gi)) {
+      if (m.index - lastAt > 200) moves++;
+      lastAt = m.index;
+    }
+    return Math.max(max, moves);
+  }
+
+  // ---------- comments ----------
+
+  // Look-alike letters scammers use to slip past filters (small capitals, maths letters, fullwidth, circled).
+  const LOOKALIKE = /[ᴀ-ᴫ\u{1D400}-\u{1D7FF}Ａ-ｚⒶ-ⓩʙɢʜɪʟɴʀʏ]/u;
+  const CONTACT = /\b(telegram|whats\s?app|signal app|wechat|tele\s?gram)\b|(?:^|\s)@[a-z0-9_]{4,}\d|\+\d[\d\s-]{8,}|\bt\.me\//i;
+  const MONEY_TALK = /\b(invest(ed|ing|ment)?|crypto|bitcoin|btc|forex|trad(er|ing)|portfolio|profits?|returns?|mentor|financial advis[eo]r|broker|coach)\b/i;
+  const NAME_DROP = /\b([Mm]rs?|[Mm]s|[Mm]iss|[Dd]r|[Ss]ir|[Mm]adam)\.?\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,3})/;
+  const CALLOUT = /\b(just an? ad|another ad|this is an ad|whole video is an ad|ad for|paid promo(tion)?|sponsored|infomercial|sales pitch|selling (a |his |her |their )?(course|program)|clickbait|click bait|waste of (my )?time|get to the point|all talk|nothing new|course seller|guru|grifter|pyramid|mlm|scam)\b|реклама|измама/i;
+  const PRAISE = /^(.{0,8})(thank you( so much)?|thanks|great video|amazing( video| content)?|so helpful|very helpful|this (changed|will change) my life|life ?changing|best video|god bless|love (this|it|you)|wow|exactly what i needed|game ?changer)[!.🙏🔥❤️👏💯\s]*$/iu;
+
+  // comments: [{ author, text, pinned, byCreator, isReply }]
+  function analyzeComments(list, channel) {
+    if (list && list.off) return { off: true, total: 0, scam: [], callouts: [], bots: 0, pinnedPitch: false };
+    const items = (Array.isArray(list) ? list : []).filter((c) => c && c.text);
+    const norm = (s) => (s || "").toLowerCase().normalize("NFKC").replace(/[^\p{L}\p{N}]/gu, "");
+    const ch = norm(channel);
+    const scam = [];
+    const names = new Map();
+    for (const c of items) {
+      const nm = (c.text.match(NAME_DROP) || [])[2];
+      if (nm && MONEY_TALK.test(c.text)) { const k = nm.toLowerCase(); names.set(k, (names.get(k) || new Set()).add(c.author)); }
+    }
+    for (const c of items) {
+      if (c.byCreator) continue;
+      const why = [];
+      if (LOOKALIKE.test(c.text) || LOOKALIKE.test(c.author || "")) why.push("look-alike letters");
+      if (CONTACT.test(c.text) || CONTACT.test(c.author || "")) why.push("sends you to Telegram/WhatsApp or a phone number");
+      if (/\bsearch (for )?(her|his|their|the) (full )?name\b|\blook (her|him) up\b/i.test(c.text)) why.push("'search her name'");
+      const nm = (c.text.match(NAME_DROP) || [])[2];
+      if (nm && (names.get(nm.toLowerCase())?.size || 0) >= 2) why.push(`the same 'advisor' (${nm}) praised by several accounts`);
+      if (ch.length >= 4 && norm(c.author).includes(ch)) why.push("account copies the creator's name");
+      if (why.length && (MONEY_TALK.test(c.text) || why.some((w) => /Telegram|copies/.test(w)))) scam.push({ author: c.author, text: c.text.slice(0, 140), why });
+    }
+    const callouts = items.filter((c) => !c.byCreator && CALLOUT.test(c.text)).map((c) => ({ author: c.author, text: c.text.slice(0, 140) }));
+    const counts = new Map();
+    for (const c of items) if (!c.byCreator && c.text.length <= 80 && PRAISE.test(c.text.trim())) { const k = norm(c.text); counts.set(k, (counts.get(k) || new Set()).add(c.author)); }
+    const bots = [...counts.values()].filter((s) => s.size >= 2).reduce((a, s) => a + s.size, 0);
+    const pinned = items.find((c) => c.pinned && c.byCreator);
+    const pinnedPitch = !!pinned && (/https?:\/\/|\blink\b|\bcode\b|\bfree (training|webinar|guide)|\bjoin\b|\bsign up\b|\bdm me\b/i.test(pinned.text));
+    return { off: false, total: items.length, scam: scam.slice(0, 10), callouts: callouts.slice(0, 10), bots, pinnedPitch, pinned: pinned ? pinned.text.slice(0, 160) : "" };
   }
 
   function merge(spans) {
@@ -285,7 +431,7 @@
   }
   function biggestClaim(ms) { return ms.slice().sort((a, b) => moneyAmount(b.quote) - moneyAmount(a.quote))[0]; }
 
-  const api = { analyze, classifyLink, unwrap, brandOf, fmtTime, transcriptMoments };
+  const api = { analyze, analyzeComments, parseChapters, titlePromise, countListItems, contentStart, classifyLink, unwrap, brandOf, fmtTime, transcriptMoments };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WhoPays = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

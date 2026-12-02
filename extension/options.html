@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Who Pays: options</title>
+<style>
+  :root { color-scheme: light dark; --fg: #1a1a1a; --muted: #555; --line: #ddd; --bg: #fff; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #f1f1f1; --muted: #b5b5b5; --line: #3a3a3a; --bg: #1f1f1f; } }
+  body { font: 15px/1.5 system-ui, Arial, sans-serif; color: var(--fg); background: var(--bg); max-width: 640px; margin: 24px auto; padding: 0 16px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 24px 0 6px; color: var(--muted); }
+  label { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--line); cursor: pointer; }
+  input[type=checkbox] { width: 20px; height: 20px; margin-top: 2px; flex: none; }
+  small { display: block; color: var(--muted); }
+  #saved { color: #188038; min-height: 1.5em; }
+  button { font: inherit; padding: 6px 14px; border-radius: 16px; border: 1px solid var(--line); background: none; color: inherit; cursor: pointer; }
+</style>
+</head>
+<body>
+<h1>Who Pays</h1>
+<p>Everything below the line "Optional lookups" stays off unless you switch it on.</p>
+
+<h2>On this computer only</h2>
+<label><input type="checkbox" id="autoTranscript"><span>Read the transcript by itself
+  <small>A few seconds after a video opens, Who Pays opens YouTube's transcript panel and reads it.</small></span></label>
+<label><input type="checkbox" id="comments"><span>Check the comments
+  <small>Reads the comments YouTube has loaded: scam replies, people calling it an ad, copy-paste praise.</small></span></label>
+<label><input type="checkbox" id="autoSkip"><span>Skip sponsor reads automatically
+  <small>Jumps over the creator's sponsor read and parts viewers marked as ads. An "Undo" button appears each time.</small></span></label>
+<label><input type="checkbox" id="ai"><span>On-device AI summary
+  <small>Uses the AI built into Chrome (Gemini Nano). It runs on your computer and sends nothing. Needs Chrome 138 or newer and a strong PC (16 GB RAM or a graphics card with more than 4 GB, 22 GB free disk). The first use downloads the model.</small></span></label>
+<label><input type="checkbox" id="history"><span>Remember channels
+  <small>Keeps a short note per channel (which videos were sales videos) in this browser only, to warn you next time.</small></span></label>
+<p><button id="forget">Forget remembered channels</button></p>
+
+<h2>Optional lookups (they contact another service)</h2>
+<label><input type="checkbox" id="sponsorblock" data-origin="https://sponsor.ajay.app/*"><span>SponsorBlock: ad parts marked by viewers
+  <small>Exact sponsor times and "the whole video is an ad" labels from millions of viewers. Asks with a 4-letter code that matches many videos, so the service can't tell which one you watch.</small></span></label>
+<label><input type="checkbox" id="dearrow" data-origin="https://sponsor.ajay.app/*"><span>DeArrow: the honest title
+  <small>A plain title written by viewers in place of clickbait. Same privacy as SponsorBlock.</small></span></label>
+<label><input type="checkbox" id="dislikes" data-origin="https://returnyoutubedislikeapi.com/*"><span>Dislikes (estimate)
+  <small>From Return YouTube Dislike. This one sends the video's ID.</small></span></label>
+<p id="saved" role="status"></p>
+<script src="options.js"></script>
+</body>
+</html>

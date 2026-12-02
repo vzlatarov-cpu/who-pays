@@ -43,3 +43,10 @@ html[dark] #who-pays-panel, #who-pays-panel.wp-dark { --wp-bg: #1f1f1f; --wp-fg:
 #who-pays-panel .wp-bar-legend { display: flex; justify-content: space-between; font-size: 12px; margin-top: 3px; opacity: .85; }
 #who-pays-panel .wp-flags li { margin: 6px 0; }
 #who-pays-panel .wp-flags small { display: block; color: var(--wp-muted); }
+#who-pays-panel .wp-ai { white-space: pre-wrap; margin: 4px 0; }
+#who-pays-panel .wp-note { display: block; color: var(--wp-muted); margin-top: 4px; }
+#who-pays-panel .wp-link { background: none; border: 0; text-decoration: underline; padding: 4px; }
+#who-pays-panel .wp-flags ul { margin: 4px 0 0; }
+#who-pays-toast { position: fixed; left: 50%; bottom: 80px; transform: translateX(-50%); z-index: 9999; background: #1a1a1a; color: #fff;
+  padding: 10px 14px; border-radius: 8px; font: 14px/1.4 Roboto, Arial, sans-serif; box-shadow: 0 4px 16px rgba(0,0,0,.3); }
+#who-pays-toast button { margin-left: 8px; background: #fff; color: #1a1a1a; border: 0; border-radius: 14px; padding: 4px 12px; cursor: pointer; font: inherit; }
