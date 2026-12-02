@@ -39,7 +39,7 @@ The transcript is read by itself a few seconds after the video opens.
 4. Click **Load unpacked** and choose the `extension` folder.
 5. Open any YouTube video. The Who Pays panel appears under the title.
 
-## Install (Firefox, for testing)
+## Install (Firefox, for testing; the optional lookups need Chrome for now)
 `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on** → pick `extension/manifest.json` (removed when Firefox closes).
 
 ## For developers

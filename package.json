@@ -1,2 +1,2 @@
-{ "name": "who-pays", "version": "0.3.0", "private": true, "license": "MIT",
+{ "name": "who-pays", "version": "0.3.1", "private": true, "license": "MIT",
   "scripts": { "test": "node --test test/*.test.mjs", "e2e": "node test/e2e.mjs" } }
