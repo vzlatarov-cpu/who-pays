@@ -6,7 +6,11 @@ A small browser extension for YouTube. When you open a video it tells you, in pl
 - which description links **pay the creator** (affiliate and referral links, promo codes, tracked links, shortened links that hide where they go, the creator's own shop or course);
 - **where in the video** the sponsor reads, promo codes, "link in the description" pitches, sales funnels (free training, book a call) and income claims are said, with the time. Click the time to jump there;
 - which **names the video keeps coming back to**, and whether their link earns the creator money;
+- **Worth your time?** A verdict (mostly content, part sales, mostly a sales video), how many minutes are selling, and a bar showing where the selling parts are;
+- **red flags** with why they matter: income claims (the boldest one quoted), urgency tricks, easy-money promises, hand-picked success stories, sales funnels;
 - short **advice** on how much to trust what you're watching.
+
+The transcript is read by itself a few seconds after the video opens.
 
 It reads only what the YouTube page already shows you (the description, its links, the paid-promotion label and, when you press **Check what's said**, YouTube's own transcript panel). It makes no network requests and sends nothing anywhere. No account, no tracking.
 

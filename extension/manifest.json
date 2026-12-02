@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Who Pays",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Shows if a YouTube video is sponsored or earns from its links, where the pitches are said, and plain advice. Nothing leaves your browser.",
   "content_scripts": [
     {

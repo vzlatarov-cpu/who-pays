@@ -83,3 +83,27 @@ test("real video excerpts (a Claude side-hustles video, short quotes): partner s
   assert.ok(r.advice.some((a) => a.includes("said only once")));
   assert.ok(r.advice.some((a) => a.includes("big earnings")));
 });
+
+test("red flags, selling share and the worth-your-time verdict", () => {
+  const segs = [];
+  for (let t = 0; t < 1800; t += 5) segs.push(seg(t, "here is how the tool works step by step"));
+  const put = (t, text) => { segs[t / 5] = seg(t, text); };
+  put(30, "my students went from zero and made $20,000 per month");
+  put(60, "this is beginner friendly and anyone can do it, pure passive income");
+  put(900, "join my free live training, secure your spot before we run out");
+  put(1500, "i was making over $100,000 per month");
+  const r = analyze({ description: "", links: [], transcript: segs });
+  const labels = r.flags.map((f) => f.label);
+  for (const l of ["Income claim", "Urgency", "Easy-money promise", "Success story", "Sales funnel"]) assert.ok(labels.includes(l), l);
+  assert.equal(r.flags.find((f) => f.label === "Income claim").example.time, "25:00", "boldest claim chosen");
+  assert.ok(r.sellingShare > 0 && r.sellingShare < 0.5);
+  assert.ok(r.worth && ["mixed", "sales"].includes(r.worth.level));
+  assert.ok(r.flags.every((f) => f.why));
+});
+
+test("a calm tutorial is 'mostly content'", () => {
+  const segs = Array.from({ length: 200 }, (_, i) => seg(i * 5, "now we add the flour and mix it slowly"));
+  const r = analyze({ description: "Pasta recipe", links: [], transcript: segs });
+  assert.equal(r.worth.level, "content");
+  assert.equal(r.flags.length, 0);
+});

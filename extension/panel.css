@@ -33,3 +33,13 @@ html[dark] #who-pays-panel, #who-pays-panel.wp-dark { --wp-bg: #1f1f1f; --wp-fg:
 #who-pays-panel .wp-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
 #who-pays-panel .wp-actions small { color: var(--wp-muted); }
 #who-pays-panel .wp-btn { background: var(--wp-fg); color: var(--wp-bg); border: 0; border-radius: 18px; padding: 8px 16px; min-height: 36px; }
+#who-pays-panel .wp-worth { margin: 0 0 10px; padding: 10px 12px; border-radius: 8px; background: var(--wp-line); }
+#who-pays-panel .wp-worth p { margin: 4px 0 8px; }
+#who-pays-panel .wp-worth-sales { background: #fce8e6; color: #5c0b06; }
+#who-pays-panel .wp-worth-mixed { background: #fef7e0; color: #4d3200; }
+#who-pays-panel .wp-worth-content { background: #e6f4ea; color: #0d3d1c; }
+#who-pays-panel .wp-bar { position: relative; height: 14px; border-radius: 7px; background: rgba(0,0,0,.12); cursor: pointer; overflow: hidden; }
+#who-pays-panel .wp-bar span { position: absolute; top: 0; bottom: 0; background: #d93025; }
+#who-pays-panel .wp-bar-legend { display: flex; justify-content: space-between; font-size: 12px; margin-top: 3px; opacity: .85; }
+#who-pays-panel .wp-flags li { margin: 6px 0; }
+#who-pays-panel .wp-flags small { display: block; color: var(--wp-muted); }

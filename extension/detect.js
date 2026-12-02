@@ -95,8 +95,19 @@
     [/\b(link|links) (is |are )?(in|down in|below in) (the |my )?(description|bio|pinned comment)\b|\bcheck (out )?the link\b|\bclick the link\b|\bmy (affiliate |referral )?link\b|линк(а|ът)? (е )?в описанието/i, "Link pitch"],
     [/\b(my|our) (course|community|program|programme|mentorship|coaching|masterclass|bootcamp|cohort|newsletter|template|templates|prompt pack|ebook|e-book|skool|discord|membership)\b|\bjoin (my|our) (community|skool|program|discord)\b/i, "Own product"],
     [/\bfree ((\d+|one|two|three|five|seven)[- ]day )?(live )?(training|webinar|masterclass|workshop|challenge)\b|\bbook a (free )?(call|consultation)\b|\bstrategy call\b|\bwork(ing)? with me\b|\bapply (now|below|here)\b/i, "Sales funnel"],
-    [/\$\s?\d[\d,.]*\s?(k|thousand)?\s?(per|a|\/)\s?(month|week|day|mo)\b|\b(tens|hundreds) of thousands of dollars\b|\b(six|seven) figures?\b|\b\d+k (per|a) month\b/i, "Income claim"],
+    [/\$\s?\d[\d,.]*\s?(k|thousand)?\s?(per|a|\/)\s?(month|week|day|mo)\b|\b(tens|hundreds) of thousands of dollars\b|\b(six|seven) figures?\b|\b\d+k (per|a) month\b|\$\s?\d[\d,.]*\s?k? (in|within) (\d+|one|two|three|a few) (days|weeks|months)\b/i, "Income claim"],
+    [/\bbefore (we|it|they|spots|seats) (run|sell|fill|close|go)s?( out| up| away)?\b|\blimited (spots|seats|time|places)\b|\bonly \d+ (spots|seats|places)\b|\bsecure your (spot|seat)\b|\breserve your (spot|seat)\b|\blast chance\b|\bdon'?t miss (out|this)\b|\b(ends|closing) (tonight|today|soon)\b|\bbefore (it'?s|its) too late\b|\b(start|starting) before 20\d\d\b|\bwindow is closing\b/i, "Urgency"],
+    [/\bpassive income\b|\bwhile you sleep\b|\bno (experience|skills?|money) (needed|required)\b|\banyone can do (this|it)\b|\bovernight\b|\bquit your (9[- ]?(to[- ])?5|job)\b|\bescape the 9[- ]?(to[- ])?5\b|\bfinancial freedom\b|\beasy money\b|\bget rich\b|\bbeginner[- ]friendly\b|\bfrom (zero|0) to \$|\bin (just |only )?\d+ (minutes|hours) a day\b|\bon autopilot\b/i, "Easy-money promise"],
+    [/\b(my|our|one of my|one of our) (clients?|students?|members?|mentees?)\b.{0,60}\b(made|making|closed|went from|got|earned|earning|landed|signed)\b|\b(clients?|students?) (who|that) (went|made|got|earned)\b/i, "Success story"],
   ];
+  // Why each red flag matters, in plain words.
+  const FLAG_WHY = {
+    "Income claim": "Big numbers are the best cases, or the creator's own income, which often comes from selling courses. Nobody shows what a typical viewer earns.",
+    "Urgency": "Pressure to act now (spots running out, start before a date). A free online training doesn't run out. Urgency is there so you don't think it over.",
+    "Easy-money promise": "Real businesses take skill, time and luck. 'Beginner friendly', 'passive' and 'escape the 9-5' are sales words.",
+    "Success story": "Hand-picked winners. You never hear from the people who paid and made nothing.",
+    "Sales funnel": "A 'free training' or call is a sales meeting. Expect a paid offer at the end, often in the thousands.",
+  };
   const PROMO_CODE = /(?<![\p{L}])(?:code|coupon|promo ?code|код)\s*[:\-"'«]?\s*([\p{L}\p{N}][\p{L}\p{N}_\-]{2,24})(?![\p{L}\p{N}])/giu;
 
   const STOP = new Set(("the a an and or but if then so to of in on at for with from by as is are was were be been being it its this that these those i you he she we they me my your our their his her " +
@@ -155,7 +166,7 @@
         if (!(last && last.label === "Brand push" && segments[i].t - last.t < 60)) moments.push({ t: segments[i].t, end: segments[i].t, time: fmtTime(segments[i].t), label: "Brand push", quote: own.trim().slice(0, 160) });
       }
     }
-    return moments.slice(0, 40);
+    return moments.slice(0, 80);
   }
 
   // ---------- the whole check ----------
@@ -216,11 +227,63 @@
     if (!segments.length) advice.push("Transcript not read yet. Press «Check what's said» to find the moments in the video.");
     if (disclosedInDescription && !paidFlag && !disclosedInVideo && segments.length) advice.push("The disclosure is only in the description, not said in the video. Most viewers never see it.");
 
+    // ---- red flags: each kind with its count, the strongest example and why it matters ----
+    const flags = [];
+    for (const label of ["Income claim", "Urgency", "Easy-money promise", "Success story", "Sales funnel"]) {
+      const ms = moments.filter((m) => m.label === label);
+      const inDesc = descPitches.includes(label);
+      if (!ms.length && !inDesc) continue;
+      const example = label === "Income claim" ? biggestClaim(ms) : label === "Sales funnel" ? (ms.find((m) => /training|webinar|masterclass|workshop|call/i.test(m.quote)) || ms[0]) : ms[0];
+      flags.push({ label, count: ms.length + (inDesc && !ms.length ? 1 : 0), example: example ? { time: example.time, t: example.t, quote: example.quote } : null, why: FLAG_WHY[label] });
+    }
+    const amounts = moments.filter((m) => m.label === "Income claim").map((m) => moneyAmount(m.quote)).filter(Boolean);
+
+    // ---- how much of the video is selling (an estimate from the transcript) ----
+    const duration = segments.length ? Math.max(segments[segments.length - 1].t + 5, input.duration || 0) : input.duration || 0;
+    const WINDOW = { "Sponsor read": [20, 75], "Sales funnel": [10, 30], "Own product": [10, 25], "Link pitch": [10, 20], "Promo code": [10, 20],
+      "Special offer": [10, 20], "Brand push": [10, 30], "Urgency": [5, 15], "Income claim": [5, 15], "Easy-money promise": [5, 10], "Success story": [5, 20] };
+    const spans = merge(moments.map((m) => { const [a, b] = WINDOW[m.label] || [5, 15]; return [Math.max(0, m.t - a), Math.min(duration || Infinity, m.end + b)]; }));
+    const sellingSeconds = spans.reduce((s, [a, b]) => s + (b - a), 0);
+    const sellingShare = duration ? Math.min(1, sellingSeconds / duration) : 0;
+
+    // ---- worth your time? ----
+    const n = (l) => flags.find((f) => f.label === l)?.count || 0;
+    let score = 0;
+    if (segments.length) {
+      score = Math.round(sellingShare * 100) + 6 * Math.min(n("Income claim"), 6) + 6 * Math.min(n("Easy-money promise"), 4) + 5 * Math.min(n("Urgency"), 4)
+        + 4 * Math.min(n("Success story"), 4) + (funnel ? 12 : 0) + (level === "undisclosed" ? 15 : 0) + (pushed.length ? 8 : 0);
+    }
+    let worth = null;
+    if (segments.length) {
+      const mins = (s) => Math.max(1, Math.round(s / 60));
+      const sell = `About ${mins(sellingSeconds)} of ${mins(duration)} minutes is selling (sponsor reads, pitches, links, claims)`;
+      if (score >= 60) worth = { level: "sales", title: "Mostly a sales video", text: `${sell}, and the rest is built to lead to it. Skip it, or jump to the parts you need.` };
+      else if (score >= 30) worth = { level: "mixed", title: "Part content, part sales", text: `${sell}. Watch with the red flags below in mind, and skip the marked parts.` };
+      else worth = { level: "content", title: "Mostly content", text: `${sell}. Little pressure or hype found.` };
+    }
+
     return {
       level, headline, advice, paidFlag, disclosedInDescription, disclosedInVideo,
       links: money, codes, brands, moments, transcriptRead: segments.length > 0,
+      flags, amounts, spans, duration, sellingSeconds, sellingShare, score, worth,
     };
   }
+
+  function merge(spans) {
+    const s = spans.filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0]);
+    const out = [];
+    for (const [a, b] of s) { const last = out[out.length - 1]; if (last && a <= last[1]) last[1] = Math.max(last[1], b); else out.push([a, b]); }
+    return out;
+  }
+
+  // "$50,000 per month" → 50000; "8K per month" → 8000. Used to pick the boldest claim as the example.
+  function moneyAmount(q) {
+    const m = q.match(/\$\s?(\d[\d,.]*)\s?(k|thousand)?/i) || q.match(/\b(\d+)(k)\b/i);
+    if (!m) return /tens of thousands|hundreds of thousands|six figure|seven figure/i.test(q) ? 10000 : 0;
+    const v = parseFloat(m[1].replace(/,/g, "")) * (m[2] ? 1000 : 1);
+    return isFinite(v) ? v : 0;
+  }
+  function biggestClaim(ms) { return ms.slice().sort((a, b) => moneyAmount(b.quote) - moneyAmount(a.quote))[0]; }
 
   const api = { analyze, classifyLink, unwrap, brandOf, fmtTime, transcriptMoments };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

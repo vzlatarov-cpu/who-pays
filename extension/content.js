@@ -3,6 +3,7 @@
 (function () {
   "use strict";
   const { analyze } = globalThis.WhoPays;
+  const WhoPays = globalThis.WhoPays;
   const PANEL_ID = "who-pays-panel";
   let state = { videoId: "", transcript: [], busy: false };
 
@@ -92,7 +93,16 @@
         el("button", { class: "wp-toggle", "aria-expanded": String(open), onclick: () => { panel.dataset.open = open ? "0" : "1"; render(result); } },
           el("span", { class: "wp-mark" }), el("strong", {}, result.headline), el("span", { class: "wp-name" }, "Who Pays"))),
       !open ? null : el("div", { class: "wp-body" },
+        result.worth ? el("div", { class: "wp-worth wp-worth-" + result.worth.level },
+          el("strong", {}, "Worth your time? ", result.worth.title), el("p", {}, result.worth.text),
+          timeline(result)) : null,
         el("ul", { class: "wp-advice" }, result.advice.map((a) => el("li", {}, a))),
+        result.flags.length ? el("div", { class: "wp-block" },
+          el("h3", {}, "Red flags"),
+          el("ul", { class: "wp-flags" }, result.flags.map((f) => el("li", {},
+            el("b", {}, f.label, f.count > 1 ? ` ×${f.count}` : ""),
+            f.example ? el("span", {}, " ", el("button", { class: "wp-time", onclick: () => seek(f.example.t) }, f.example.time), " ", el("q", {}, f.example.quote)) : null,
+            el("small", {}, f.why))))) : null,
         result.paidFlag ? el("p", { class: "wp-fact" }, "YouTube label: «Includes paid promotion»") : null,
         result.moments.length ? el("div", { class: "wp-block" },
           el("h3", {}, "Where it's said in the video"),
@@ -117,6 +127,22 @@
 
   function kindLabel(k) {
     return { affiliate: "earns money", hidden: "hidden destination", tracked: "tracked", own: "own product", hub: "link page", plain: "plain link" }[k] || k;
+  }
+
+  // A bar the length of the video: the selling parts in colour. Click anywhere to jump there.
+  function timeline(result) {
+    if (!result.duration) return null;
+    const bar = el("div", { class: "wp-bar", role: "img", "aria-label": `Selling parts: about ${Math.round(result.sellingShare * 100)}% of the video`,
+      title: "Coloured = selling. Click to jump." });
+    for (const [a, b] of result.spans) {
+      const s = el("span", {});
+      s.style.left = (a / result.duration * 100) + "%";
+      s.style.width = Math.max(0.6, (b - a) / result.duration * 100) + "%";
+      bar.append(s);
+    }
+    bar.addEventListener("click", (e) => { const r = bar.getBoundingClientRect(); seek((e.clientX - r.left) / r.width * result.duration); });
+    return el("div", { class: "wp-bar-wrap" }, bar, el("div", { class: "wp-bar-legend" },
+      el("span", {}, "0:00"), el("span", {}, `${Math.round(result.sellingShare * 100)}% selling (estimate)`), el("span", {}, WhoPays.fmtTime(result.duration))));
   }
 
   async function checkTranscript() {
@@ -145,4 +171,12 @@
   setInterval(() => { if (location.href !== lastUrl) { lastUrl = location.href; schedule(1200); } }, 1000);
   // The description and the paid label arrive late: re-check a few times after load.
   [800, 2500, 6000].forEach((ms) => setTimeout(() => { if (!state.busy) run(); }, ms));
+  // Read the transcript by itself once the page has settled, so the full report is there without a click.
+  setInterval(() => {
+    const id = videoIdOf();
+    if (id && id === state.videoId && !state.busy && !state.transcript.length && !state.noTranscript && !state.autoTried && document.getElementById(PANEL_ID)) {
+      state.autoTried = true;
+      checkTranscript();
+    }
+  }, 3000);
 })();

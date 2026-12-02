@@ -14,7 +14,7 @@
 document.querySelector("ytd-video-description-transcript-section-renderer button").onclick = () => {
   const lines = [[40,"Tom closed an AI client within 2 months of working with me for $9,000"],[660,"using Claude and Higgsfield, they're actually a partner for this video. And"],
     [664,"depending on when you watch this, you can actually use the link in the description"],[3236,"I want to invite you to a free three-day live training"],
-    [3256,"check the link in the description and secure your spot"]];
+    [3256,"check the link in the description and secure your spot before we run out"],[3300,"i was making over $100,000 per month"]];
   setTimeout(() => { document.getElementById("transcript").innerHTML = lines.map(([t, s]) =>
     `<ytd-transcript-segment-renderer><div class="segment-timestamp">${Math.floor(t/60)}:${String(t%60).padStart(2,"0")}</div><yt-formatted-string class="segment-text">${s}</yt-formatted-string></ytd-transcript-segment-renderer>`).join(""); }, 400);
 };

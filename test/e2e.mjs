@@ -15,10 +15,10 @@ const page = await ctx.newPage();
 await page.goto("https://www.youtube.com/watch?v=EA0_aI1CkWI");
 const panel = page.locator("#who-pays-panel");
 await panel.waitFor({ timeout: 8000 });
-await page.getByRole("button", { name: "Check what's said" }).click();
+// The transcript is read by itself after a few seconds.
 await page.locator("#who-pays-panel .wp-time").first().waitFor({ timeout: 8000 });
 const text = await panel.innerText();
-for (const s of ["Sponsor read", "11:00", "Sales funnel", "higgsfield", "hidden destination"]) if (!text.includes(s)) throw new Error("missing: " + s + "\n" + text);
+for (const s of ["Worth your time?", "Red flags", "Urgency", "Sponsor read", "11:00", "Sales funnel", "higgsfield", "hidden destination"]) if (!text.includes(s)) throw new Error("missing: " + s + "\n" + text);
 await page.locator("#who-pays-panel .wp-time", { hasText: "11:00" }).click();
 const t = await page.evaluate(() => document.querySelector("video").currentTime);
 if (t !== 660) throw new Error("seek failed: " + t);
