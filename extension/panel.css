@@ -1,0 +1,35 @@
+#who-pays-panel {
+  --wp-bg: #fff; --wp-fg: #1a1a1a; --wp-muted: #555; --wp-line: #ddd; --wp-accent: #555;
+  margin: 12px 0; border: 1px solid var(--wp-line); border-left: 6px solid var(--wp-accent); border-radius: 10px;
+  background: var(--wp-bg); color: var(--wp-fg); font: 14px/1.45 Roboto, Arial, sans-serif;
+}
+html[dark] #who-pays-panel, #who-pays-panel.wp-dark { --wp-bg: #1f1f1f; --wp-fg: #f1f1f1; --wp-muted: #b5b5b5; --wp-line: #3a3a3a; }
+@media (prefers-color-scheme: dark) { html:not([light]) #who-pays-panel { --wp-bg: #1f1f1f; --wp-fg: #f1f1f1; --wp-muted: #b5b5b5; --wp-line: #3a3a3a; } }
+#who-pays-panel.wp-level-undisclosed { --wp-accent: #d93025; }
+#who-pays-panel.wp-level-declared { --wp-accent: #e8a200; }
+#who-pays-panel.wp-level-money { --wp-accent: #1a73e8; }
+#who-pays-panel.wp-level-clear { --wp-accent: #188038; }
+#who-pays-panel button { font: inherit; color: inherit; cursor: pointer; }
+#who-pays-panel .wp-toggle { display: flex; width: 100%; align-items: center; gap: 10px; padding: 10px 14px; background: none; border: 0; text-align: left; min-height: 44px; }
+#who-pays-panel .wp-toggle strong { font-size: 15px; flex: 1; }
+#who-pays-panel .wp-mark { width: 12px; height: 12px; border-radius: 50%; background: var(--wp-accent); flex: none; }
+#who-pays-panel .wp-name { color: var(--wp-muted); font-size: 12px; }
+#who-pays-panel .wp-body { padding: 0 14px 12px; }
+#who-pays-panel ul, #who-pays-panel ol { margin: 0; padding-left: 18px; }
+#who-pays-panel .wp-advice li { margin: 2px 0; }
+#who-pays-panel h3 { margin: 12px 0 4px; font-size: 13px; color: var(--wp-muted); font-weight: 600; }
+#who-pays-panel .wp-moments { list-style: none; padding: 0; }
+#who-pays-panel .wp-moments li { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; border-top: 1px solid var(--wp-line); }
+#who-pays-panel .wp-time { border: 1px solid var(--wp-line); background: none; border-radius: 6px; padding: 1px 7px; font-variant-numeric: tabular-nums; min-width: 52px; }
+#who-pays-panel .wp-time:hover { border-color: var(--wp-accent); }
+#who-pays-panel .wp-tag { font-size: 12px; padding: 0 6px; border-radius: 4px; background: var(--wp-line); white-space: nowrap; }
+#who-pays-panel .wp-k-affiliate { background: #fce8e6; color: #a50e0e; }
+#who-pays-panel .wp-k-hidden { background: #fef7e0; color: #7a4f01; }
+#who-pays-panel q { color: var(--wp-muted); }
+#who-pays-panel .wp-links li { margin: 4px 0; }
+#who-pays-panel .wp-links small { display: block; color: var(--wp-muted); }
+#who-pays-panel .wp-host { font-weight: 600; word-break: break-all; }
+#who-pays-panel .wp-fact { margin: 8px 0 0; }
+#who-pays-panel .wp-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
+#who-pays-panel .wp-actions small { color: var(--wp-muted); }
+#who-pays-panel .wp-btn { background: var(--wp-fg); color: var(--wp-bg); border: 0; border-radius: 18px; padding: 8px 16px; min-height: 36px; }

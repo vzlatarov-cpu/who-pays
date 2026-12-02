@@ -1,0 +1,21 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Fake watch page</title></head><body style="font-family:Arial;max-width:900px;margin:20px auto">
+<div id="primary-inner">
+  <video src="" width="640" height="200" style="background:#000"></video>
+  <ytd-watch-metadata><h1>9 Fastest Claude AI Side Hustles</h1>
+    <div id="description-inline-expander">5 AI side hustles. Black Friday: up to 70% off Higgsfield
+      <a href="https://www.youtube.com/redirect?q=https%3A%2F%2Fhiggsfield.ai%2F%3Ffpr%3Dpatrick">https://higgsfield.ai/...</a>
+      Free training: <a href="https://www.youtube.com/redirect?q=https%3A%2F%2Fbit.ly%2Ftraining">https://bit.ly/training</a>
+      <ytd-video-description-transcript-section-renderer><button>Show transcript</button></ytd-video-description-transcript-section-renderer>
+    </div>
+  </ytd-watch-metadata>
+</div>
+<div id="transcript"></div>
+<script>
+document.querySelector("ytd-video-description-transcript-section-renderer button").onclick = () => {
+  const lines = [[40,"Tom closed an AI client within 2 months of working with me for $9,000"],[660,"using Claude and Higgsfield, they're actually a partner for this video. And"],
+    [664,"depending on when you watch this, you can actually use the link in the description"],[3236,"I want to invite you to a free three-day live training"],
+    [3256,"check the link in the description and secure your spot"]];
+  setTimeout(() => { document.getElementById("transcript").innerHTML = lines.map(([t, s]) =>
+    `<ytd-transcript-segment-renderer><div class="segment-timestamp">${Math.floor(t/60)}:${String(t%60).padStart(2,"0")}</div><yt-formatted-string class="segment-text">${s}</yt-formatted-string></ytd-transcript-segment-renderer>`).join(""); }, 400);
+};
+</script></body></html>

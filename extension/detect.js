@@ -1,0 +1,228 @@
+// Who Pays: the detection engine. Pure functions, no network, no page access.
+// Input: what YouTube shows on the watch page. Output: findings + a verdict + plain advice.
+// Works as a content script (global WhoPays) and as a Node module (tests).
+(function (root) {
+  "use strict";
+
+  // ---------- links ----------
+
+  // Hosts that are affiliate networks, link shorteners or link hubs.
+  const AFFILIATE_HOSTS = [
+    ["amzn.to", "Amazon affiliate"], ["amzn.eu", "Amazon affiliate"], ["amzn.asia", "Amazon affiliate"],
+    ["geni.us", "Affiliate link (Geniuslink)"], ["howl.link", "Affiliate link (Howl)"], ["shop-links.co", "Affiliate link"],
+    ["rstyle.me", "Affiliate link (LTK)"], ["liketk.it", "Affiliate link (LTK)"], ["shopmy.us", "Affiliate link (ShopMy)"],
+    ["go.skimresources.com", "Affiliate link (Skimlinks)"], ["click.linksynergy.com", "Affiliate link (Rakuten)"],
+    ["awin1.com", "Affiliate link (Awin)"], ["shareasale.com", "Affiliate link (ShareASale)"], ["hop.clickbank.net", "Affiliate link (ClickBank)"],
+    ["sjv.io", "Affiliate link (Impact)"], ["pxf.io", "Affiliate link (Impact)"], ["ojrq.net", "Affiliate link (Impact)"],
+    ["anrdoezrs.net", "Affiliate link (CJ)"], ["jdoqocy.com", "Affiliate link (CJ)"], ["tkqlhce.com", "Affiliate link (CJ)"],
+    ["dpbolvw.net", "Affiliate link (CJ)"], ["kqzyfj.com", "Affiliate link (CJ)"], ["partnerstack.com", "Affiliate link (PartnerStack)"],
+    ["tidd.ly", "Affiliate link (Tradedoubler)"], ["clk.tradedoubler.com", "Affiliate link (Tradedoubler)"],
+  ];
+  const SHORTENERS = ["bit.ly", "tinyurl.com", "t.co", "ow.ly", "rebrand.ly", "cutt.ly", "is.gd", "buff.ly", "shorturl.at", "rb.gy", "tiny.cc", "lnkd.in", "dub.sh", "dub.co"];
+  const LINK_HUBS = ["linktr.ee", "beacons.ai", "stan.store", "bio.link", "lnk.bio", "hoo.be", "campsite.bio"];
+  // Where creators sell their own things.
+  const OWN_SHOP_HOSTS = ["patreon.com", "skool.com", "whop.com", "gumroad.com", "kajabi.com", "teachable.com", "podia.com",
+    "thinkific.com", "stan.store", "buymeacoffee.com", "ko-fi.com", "substack.com", "beehiiv.com", "convertkit.com", "kit.com", "circle.so", "mykajabi.com"];
+  const NEUTRAL_HOSTS = ["youtube.com", "youtu.be", "instagram.com", "tiktok.com", "x.com", "twitter.com", "facebook.com",
+    "threads.net", "linkedin.com", "discord.gg", "discord.com", "twitch.tv", "wikipedia.org", "github.com", "reddit.com", "google.com", "spotify.com", "apple.com"];
+  // Query parameters that carry a referral or affiliate id.
+  const REF_PARAMS = ["ref", "ref_id", "refid", "referral", "referrer", "aff", "aff_id", "affid", "affiliate", "affiliate_id", "via",
+    "fpr", "fp_ref", "partner", "partner_id", "pid", "irclickid", "irgwc", "clickid", "click_id", "sub_id", "subid", "tag", "coupon", "code",
+    "promo", "promocode", "discount", "invite", "invite_code", "rfsn", "a_aid", "tap_a", "tap_s", "lmref", "gr_pk", "sca_ref", "rc"];
+  const REF_VALUE_HINT = /(^|[\s_\-=])(aff|affiliate|infl|influencer|influencers|sponsor|sponsored|paid|ref|referral|partner|partners|creator|creators)([\s_\-]|$)/i;
+
+  function hostOf(u) { try { return new URL(u).hostname.replace(/^www\./, "").toLowerCase(); } catch { return ""; } }
+  function hostMatches(host, list) { return list.some((h) => host === h || host.endsWith("." + h)); }
+
+  // YouTube wraps description links as youtube.com/redirect?q=<real url>.
+  function unwrap(u) {
+    try {
+      const url = new URL(u, "https://www.youtube.com");
+      if (/youtube\.com$/.test(url.hostname) && url.pathname === "/redirect") return url.searchParams.get("q") || u;
+      return url.href;
+    } catch { return u; }
+  }
+
+  // The brand a link points to ("higgsfield.ai" → "higgsfield").
+  function brandOf(host) {
+    const parts = host.split(".").filter(Boolean);
+    if (parts.length < 2) return "";
+    const sld = ["co", "com", "org", "net", "ac", "gov"].includes(parts[parts.length - 2]) && parts.length > 2 ? parts[parts.length - 3] : parts[parts.length - 2];
+    return sld.length >= 4 ? sld : "";
+  }
+
+  function classifyLink(raw) {
+    const href = unwrap(raw);
+    const host = hostOf(href);
+    const out = { href, host, kind: "plain", why: "", brand: brandOf(host) };
+    if (!host) return out;
+    let url; try { url = new URL(href); } catch { return out; }
+    const params = [...url.searchParams.keys()].map((k) => k.toLowerCase());
+    const aff = AFFILIATE_HOSTS.find(([h]) => host === h || host.endsWith("." + h));
+    if (aff) return { ...out, kind: "affiliate", why: aff[1], brand: aff[1].startsWith("Amazon") ? "amazon" : out.brand };
+    if (/(^|\.)amazon\.[a-z.]+$/.test(host) && url.searchParams.get("tag")) return { ...out, kind: "affiliate", why: `Amazon affiliate (tag=${url.searchParams.get("tag")})`, brand: "amazon" };
+    if (hostMatches(host, OWN_SHOP_HOSTS)) return { ...out, kind: "own", why: `Creator's own page or product (${host})` };
+    if (hostMatches(host, SHORTENERS)) return { ...out, kind: "hidden", why: `Shortened link: the real destination is hidden (${host})`, brand: "" };
+    if (hostMatches(host, LINK_HUBS)) return { ...out, kind: "hub", why: `Link page (${host}): open it to see where the links go`, brand: "" };
+    if (hostMatches(host, NEUTRAL_HOSTS)) return { ...out, kind: "social", brand: "" };
+    const ref = params.find((p) => REF_PARAMS.includes(p));
+    if (ref) return { ...out, kind: "affiliate", why: `Referral link (${ref}=${url.searchParams.get(ref) || url.searchParams.get(ref.toUpperCase()) || "…"})` };
+    // A path like /ref/name, /r/name, /go/name, /invite/name.
+    if (/^\/(ref|r|go|invite|partner|aff|affiliate|referral)\/[^/]+/i.test(url.pathname)) return { ...out, kind: "affiliate", why: `Referral path (${url.pathname.split("/").slice(0, 3).join("/")})` };
+    const utm = params.filter((p) => p.startsWith("utm_"));
+    if (utm.length) {
+      const vals = utm.map((p) => url.searchParams.get(p) || "").join(" ");
+      if (REF_VALUE_HINT.test(vals)) return { ...out, kind: "affiliate", why: `Tracked link marked as a partner (${utm.map((p) => p + "=" + url.searchParams.get(p)).join(", ")})` };
+      return { ...out, kind: "tracked", why: "Tracked link (utm): the brand sees you came from this creator. Often, not always, part of a deal." };
+    }
+    return out;
+  }
+
+  // ---------- text ----------
+
+  const DISCLOSURE = [
+    /#ad\b/i, /#sponsored\b/i, /#spon\b/i, /#partner(ship)?\b/i, /#affiliate\b/i, /#реклама/i,
+    /\bsponsored by\b/i, /\bthis video is sponsored\b/i, /\b(today'?s|this video'?s|our) sponsor\b/i, /\bthanks? (you )?to [\w .'-]{1,40} for sponsoring\b/i,
+    /\bin (paid )?partnership with\b/i, /\bpaid partnership\b/i, /\bbrought to you by\b/i, /\bpartnered with\b/i,
+    /\b(is|are|they'?re|it'?s) (actually )?(a |the |our )?(official )?(partner|sponsor)s? (for|of|on) (this|today'?s) video\b/i,
+    /\baffiliate links?\b/i, /\b(i|we) (may |might )?(earn|receive|get) (a )?(small )?(commission|kickback|cut)\b/i, /\bcommission\b/i,
+    /спонсор/i, /платено партньорство/i, /в партньорство с /i, /реклама/i, /комисион/i,
+  ];
+  const PITCH = [
+    [/\b(sponsored by|today'?s sponsor|this video'?s sponsor|thanks? (you )?to [\w .'-]{1,40} for sponsoring|brought to you by|partnered with|in partnership with)\b|\b(is|are|they'?re|it'?s) (actually )?(a |the |our )?(official )?(partner|sponsor)s? (for|of|on) (this|today'?s) video\b/i, "Sponsor read"],
+    [/\b(use|with|enter) (my |the )?(code|coupon)\b|\bpromo ?code\b|\bdiscount code\b|промо ?код|код за отстъпка/i, "Promo code"],
+    [/\b\d{1,2} ?(%|percent) off\b|\bfirst \d+ (people|users|subscribers)\b|\bfree trial\b|\bexclusive (deal|offer|discount)\b/i, "Special offer"],
+    [/\b(link|links) (is |are )?(in|down in|below in) (the |my )?(description|bio|pinned comment)\b|\bcheck (out )?the link\b|\bclick the link\b|\bmy (affiliate |referral )?link\b|линк(а|ът)? (е )?в описанието/i, "Link pitch"],
+    [/\b(my|our) (course|community|program|programme|mentorship|coaching|masterclass|bootcamp|cohort|newsletter|template|templates|prompt pack|ebook|e-book|skool|discord|membership)\b|\bjoin (my|our) (community|skool|program|discord)\b/i, "Own product"],
+    [/\bfree ((\d+|one|two|three|five|seven)[- ]day )?(live )?(training|webinar|masterclass|workshop|challenge)\b|\bbook a (free )?(call|consultation)\b|\bstrategy call\b|\bwork(ing)? with me\b|\bapply (now|below|here)\b/i, "Sales funnel"],
+    [/\$\s?\d[\d,.]*\s?(k|thousand)?\s?(per|a|\/)\s?(month|week|day|mo)\b|\b(tens|hundreds) of thousands of dollars\b|\b(six|seven) figures?\b|\b\d+k (per|a) month\b/i, "Income claim"],
+  ];
+  const PROMO_CODE = /(?<![\p{L}])(?:code|coupon|promo ?code|код)\s*[:\-"'«]?\s*([\p{L}\p{N}][\p{L}\p{N}_\-]{2,24})(?![\p{L}\p{N}])/giu;
+
+  const STOP = new Set(("the a an and or but if then so to of in on at for with from by as is are was were be been being it its this that these those i you he she we they me my your our their his her " +
+    "do does did not no yes just like really very can could would should will get got make made use using used one two three all any some more most much many what which who how why when where " +
+    "here there out up down about into over after before also than too only even still now new good great best video videos channel today guys thing things stuff know think want need going gonna " +
+    "let lets right okay look see go way time first because people actually literally kind sort work works money free side hustle hustles business online ai tool tools app apps website link links description " +
+    "subscribe comment like share content creator https http www com").split(" "));
+
+  function words(text) { return (text.toLowerCase().match(/[\p{L}][\p{L}\p{N}'’-]{2,}/gu) || []).map((w) => w.replace(/['’]s$/, "")); }
+
+  // Brands that matter: those behind money links + words the description and transcript both lean on.
+  function brandMentions(transcriptText, description, linkFindings) {
+    const tw = words(transcriptText);
+    const counts = new Map();
+    for (const w of tw) counts.set(w, (counts.get(w) || 0) + 1);
+    const out = new Map();
+    for (const l of linkFindings) {
+      if (!l.brand || l.kind === "social" || l.kind === "plain" && !l.brand) continue;
+      const n = counts.get(l.brand) || 0;
+      if (n > 0) {
+        const prev = out.get(l.brand);
+        const kinds = new Set(prev ? prev.linkKinds : []); kinds.add(l.kind); if (kinds.size > 1) kinds.delete("plain");
+        out.set(l.brand, { brand: l.brand, count: n, linkKinds: [...kinds], fromLink: true });
+      }
+    }
+    const descWords = new Set(words(description));
+    for (const [w, n] of counts) {
+      if (out.has(w) || STOP.has(w) || n < 6 || !descWords.has(w) || w.length < 4) continue;
+      out.set(w, { brand: w, count: n, linkKinds: [], fromLink: false });
+    }
+    return [...out.values()].sort((a, b) => b.count - a.count).slice(0, 5);
+  }
+
+  function fmtTime(s) {
+    s = Math.max(0, Math.floor(s));
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+    return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(sec).padStart(2, "0");
+  }
+
+  // Transcript moments: each segment matched against the pitch patterns; nearby hits of one kind are merged.
+  function transcriptMoments(segments, brands) {
+    const moments = [];
+    const brandRe = brands.length ? new RegExp("\\b(" + brands.map((b) => b.brand.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")\\b", "i") : null;
+    for (let i = 0; i < segments.length; i++) {
+      // Look at the segment with its neighbours so a phrase split across two captions is still found.
+      const text = [segments[i - 1]?.text, segments[i].text, segments[i + 1]?.text].filter(Boolean).join(" ");
+      const own = segments[i].text;
+      for (const [re, label] of PITCH) {
+        if (!re.test(own) && !(re.test(text) && !re.test([segments[i - 1]?.text, segments[i + 1]?.text].join(" ")))) continue;
+        const last = moments[moments.length - 1];
+        if (last && last.label === label && segments[i].t - last.t < 45) { last.end = segments[i].t; continue; }
+        moments.push({ t: segments[i].t, end: segments[i].t, time: fmtTime(segments[i].t), label, quote: own.trim().slice(0, 160) });
+      }
+      if (brandRe && brandRe.test(own) && /\b(i use|i'?ve been using|i recommend|my favou?rite|the best|go to|sign up|try it|try out|check out)\b/i.test(text)) {
+        const last = moments[moments.length - 1];
+        if (!(last && last.label === "Brand push" && segments[i].t - last.t < 60)) moments.push({ t: segments[i].t, end: segments[i].t, time: fmtTime(segments[i].t), label: "Brand push", quote: own.trim().slice(0, 160) });
+      }
+    }
+    return moments.slice(0, 40);
+  }
+
+  // ---------- the whole check ----------
+
+  function analyze(input) {
+    const description = input.description || "";
+    const segments = (input.transcript || []).filter((s) => s && typeof s.text === "string");
+    const transcriptText = segments.map((s) => s.text).join(" ");
+    const seen = new Set();
+    const links = [];
+    for (const raw of input.links || []) {
+      const l = classifyLink(raw);
+      if (!l.host || seen.has(l.href)) continue;
+      seen.add(l.href);
+      links.push(l);
+    }
+    const money = links.filter((l) => ["affiliate", "hidden", "tracked", "own", "hub"].includes(l.kind));
+    const codes = [...new Set([...(description + "\n").matchAll(PROMO_CODE)].map((m) => m[1]).filter((c) => /^[A-Z0-9_\-]+$/.test(c) && /[A-Z]/.test(c) && !/^(HTTPS?|WWW|THE|AND|FOR|YOU|ALL)$/.test(c)))];
+    const disclosedInDescription = DISCLOSURE.filter((re) => re.test(description)).length > 0;
+    const disclosedInVideo = DISCLOSURE.some((re) => re.test(transcriptText));
+    const paidFlag = !!input.paidFlag;
+    const brands = brandMentions(transcriptText, description, links);
+    const moments = transcriptMoments(segments, brands);
+    const descPitches = PITCH.filter(([re]) => re.test(description)).map(([, label]) => label);
+
+    const affiliate = money.filter((l) => l.kind === "affiliate");
+    const own = money.filter((l) => l.kind === "own").length || descPitches.includes("Own product") || moments.some((m) => m.label === "Own product");
+    const disclosed = paidFlag || disclosedInDescription || disclosedInVideo;
+    const sponsorRead = moments.some((m) => m.label === "Sponsor read") || descPitches.includes("Sponsor read");
+    const pushed = brands.filter((b) => b.count >= 8 && b.linkKinds.some((k) => ["affiliate", "tracked", "hidden"].includes(k)));
+
+    // Verdict: the strongest signal wins. Levels: clear, declared, money, undisclosed.
+    let level = "clear", headline, advice = [];
+    if (!disclosed && (affiliate.length || codes.length || pushed.length)) {
+      level = "undisclosed";
+      headline = "Money links, but no disclosure";
+      advice.push("The creator probably earns when you click or buy, and never says so. Treat the recommendations as ads, not honest reviews.");
+    } else if (paidFlag || sponsorRead) {
+      level = "declared";
+      headline = "Sponsored, and it says so";
+      advice.push("A brand paid for at least part of this video. The creator disclosed it, which is good. Opinions about the sponsor are still paid opinions.");
+    } else if (money.length || codes.length || own) {
+      level = "money";
+      headline = own && !affiliate.length && !codes.length ? "The creator sells their own product" : "The creator earns from links";
+      advice.push(own ? "Part of this video leads to something the creator sells. That is fine, but their advice is not neutral." : "Some links pay the creator. Usually harmless, but keep it in mind.");
+    } else {
+      headline = "No paid signs found";
+      advice.push("Nothing visible says the creator is paid. That does not prove they aren't: deals paid off-platform leave no trace.");
+    }
+    const funnel = moments.some((m) => m.label === "Sales funnel") || descPitches.includes("Sales funnel");
+    const incomeClaims = moments.filter((m) => m.label === "Income claim").length;
+    if (funnel) advice.push("The video leads to the creator's own sales pitch (a free training, webinar or call). Those usually end in an offer for paid coaching.");
+    if (incomeClaims >= 2) advice.push(`It mentions big earnings ${incomeClaims} times. Income stories about the creator or their clients are a sales technique, not typical results.`);
+    const sponsorOnce = moments.filter((m) => m.label === "Sponsor read").length === 1 && !paidFlag;
+    if (sponsorOnce && !disclosedInDescription && segments.length) advice.push("The paid partnership is said only once, in passing. Check its time below: the parts around it are an ad.");
+    for (const b of pushed) advice.push(`«${b.brand}» comes up ${b.count} times and its link pays the creator. Look for independent reviews before you sign up.`);
+    if (money.some((l) => l.kind === "hidden")) advice.push("Shortened links hide where they go. Long-press to preview before you open them.");
+    if (!segments.length) advice.push("Transcript not read yet. Press «Check what's said» to find the moments in the video.");
+    if (disclosedInDescription && !paidFlag && !disclosedInVideo && segments.length) advice.push("The disclosure is only in the description, not said in the video. Most viewers never see it.");
+
+    return {
+      level, headline, advice, paidFlag, disclosedInDescription, disclosedInVideo,
+      links: money, codes, brands, moments, transcriptRead: segments.length > 0,
+    };
+  }
+
+  const api = { analyze, classifyLink, unwrap, brandOf, fmtTime, transcriptMoments };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else root.WhoPays = api;
+})(typeof globalThis !== "undefined" ? globalThis : this);
